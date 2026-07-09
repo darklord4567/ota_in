@@ -1,7 +1,16 @@
-name: OTA DOWNLOAD
+name: IN Full OTA Download
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'OTA Version (e.g., 16.0.5.1001)'
+        required: true
+        type: string
+      url:
+        description: 'OTA Download URL'
+        required: true
+        type: string
 
 jobs:
   process_otas:
@@ -11,146 +20,148 @@ jobs:
       # 1. CHECKOUT
       # -------------------------------------------------
       - name: 📥 Checkout Repo
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      # -------------------------------------------------
-      # 2. FREE DISK SPACE
-      # -------------------------------------------------
-      - name: 🧹 Free Disk Space
-        run: |
-          sudo rm -rf /usr/share/dotnet || true
-          sudo rm -rf /usr/local/lib/android || true
-          sudo rm -rf /opt/ghc || true
-          sudo docker system prune -af || true
-          sudo apt-get autoremove -y
-          sudo apt-get clean
-          df -h
+      # -------------------------------------------------  
+      # 2. FREE DISK SPACE  
+      # -------------------------------------------------  
+      - name: 🧹 Free Disk Space  
+        run: |  
+          sudo rm -rf /usr/share/dotnet || true  
+          sudo rm -rf /usr/local/lib/android || true  
+          sudo rm -rf /opt/ghc || true  
+          sudo docker system prune -af || true  
+          sudo apt-get autoremove -y  
+          sudo apt-get clean  
+          df -h  
 
-      # -------------------------------------------------
-      # 3. INSTALL TOOLS
-      # -------------------------------------------------
-      - name: 📦 Install Tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y aria2 p7zip-full
+      # -------------------------------------------------  
+      # 3. INSTALL TOOLS  
+      # -------------------------------------------------  
+      - name: 📦 Install Tools  
+        run: |  
+          sudo apt-get update  
+          sudo apt-get install -y aria2 p7zip-full jq
 
-      # -------------------------------------------------
-      # 4. PROCESS OTAS (THE LOOP)
-      # -------------------------------------------------
-      - name: 🔄 Process OTAs Loop
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
-          TG_DM: ${{ secrets.TG_DM }}
-        run: |
-          # -------------------------------------------------------
-          # CONFIGURATION: LIST YOUR OTAS HERE
-          # Format: "VERSION|URL"
-          # -------------------------------------------------------
-          declare -a OTAS=(
-            "16.0.5.1001|https://gauss-compota-c-fr.allawnofs.com/remove-bdf29fa0317707c8a396e4fc43d97bc2/g-10eab6008d5642cf42abd2aa41f847cb/component-ota/26/07/02/b8011468a8bb43c1b897eed3cf0265c6.zip?sign=a1cb1745c7eedd12aa624d967e14ddf0&t=6a4fb7ce&x-oss-signature=EJ1ksZZv%2BLnvz%2FFv1t0niyUU6T4z%2BZ%2FL8f%2FR5iuMbgU%3D&x-oss-signature-version=OSS2&x-oss-expires=1783611094&x-oss-access-key-id=LTAI5t7LQqPWs3796pRv6Avx"          )
-
-          # -------------------------------------------------------
-          # START LOOP
-          # -------------------------------------------------------
-          count=0
-          total=${#OTAS[@]}
-          
-          for item in "${OTAS[@]}"; do
-            count=$((count+1))
-            
-            # Split string
-            VERSION="${item%%|*}"
-            URL="${item##*|}"
-            
-            TAG="CPH2661IN-${VERSION}"
-            BASE_NAME="CPH2661IN-${VERSION}"
-            
-            echo "---------------------------------------------------"
-            echo "🚀 Processing [$count/$total]: $TAG"
-            echo "---------------------------------------------------"
-
-            # Check if Release exists
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              echo "⚠️ Release $TAG already exists. Skipping..."
-              continue
-            fi
-
-            # --- DM: DOWNLOAD STARTED ---
+      # -------------------------------------------------  
+      # 4. PROCESS OTAS (THE LOOP)  
+      # -------------------------------------------------  
+      - name: 🔄 Process OTAs Loop  
+        env:  
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}  
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}  
+          TG_DM: ${{ secrets.TG_DM }}  
+        run: |  
+          # Helper function to safely URL-encode text for Telegram API
+          tg_send() {
+            local text="$1"
+            local encoded_text
+            encoded_text=$(jq -rn --arg str "$text" '$str | @uri')
             curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-              -d chat_id="$TG_DM" \
-              -d text="⬇️ *Downloading Started IND * ($count/$total)%0AVersion: \`$VERSION\`" \
-              -d parse_mode="Markdown" > /dev/null
+              -d "chat_id=$TG_DM" \
+              -d "text=$encoded_text" \
+              -d "parse_mode=Markdown" > /dev/null
+          }
 
-            # 2. Download
-            echo "⬇️ Downloading..."
-            aria2c "$URL" -x16 -s16 -k1M -o ota.zip -q
+          # -------------------------------------------------------  
+          # CONFIGURATION: GENERATED FROM MANUAL INPUTS  
+          # -------------------------------------------------------  
+          declare -a OTAS=(  
+            "${{ inputs.version }}|${{ inputs.url }}"  
+          )  
 
-            # --- DM: ZIPPING ---
-            curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-              -d chat_id="$TG_DM" \
-              -d text="✂️ *Zipping/Splitting...*" \
-              -d parse_mode="Markdown" > /dev/null
-
-            # 3. Split
-            echo "✂️ Splitting..."
-            mkdir -p split_output
-            7z a -t7z -mx=0 -v1900m "split_output/${BASE_NAME}.7z" "ota.zip"
-
-            # 4. Create Release
-            echo "📦 Creating GitHub Release..."
+          # -------------------------------------------------------  
+          # START LOOP  
+          # -------------------------------------------------------  
+          count=0  
+          total=${#OTAS[@]}  
             
-            # --- NEW RELEASE NOTES FORMAT ---
-            NOTES="**Region:** INDIA ( CPH 2661IN ) 🇮🇳"$'\n'"**Version:** ${VERSION} 📱"$'\n'"**Type:** Official OTA 📦"$'\n\n'"**BOOT & INIT_BOOT of this ${VERSION} can be found here :** https://t.me/boot_imgs_nord4/2"
-            
-            gh release create "$TAG" -t "OnePlus OTA - ${VERSION}" -n "$NOTES"
+          for item in "${OTAS[@]}"; do  
+            count=$((count+1))  
+              
+            # Split string  
+            VERSION="${item%%|*}"  
+            URL="${item##*|}"  
+              
+            TAG="CPH2661IN-${VERSION}"  
+            BASE_NAME="CPH2661IN-${VERSION}"  
+              
+            echo "---------------------------------------------------"  
+            echo "🚀 Processing [$count/$total]: $TAG"  
+            echo "---------------------------------------------------"  
 
-            # 5. Upload Loop (With Start/Done DMs)
-            echo "📤 Uploading assets..."
-            part_num=0
-            
-            # Enable nullglob in case of weird file matches
-            shopt -s nullglob
-            
-            for f in split_output/*; do
-               part_num=$((part_num+1))
-               fname=$(basename "$f")
-               
-               # --- DM: UPLOAD START ---
-               curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-                -d chat_id="$TG_DM" \
-                -d text="🚀 *Upload Started*: $fname" \
-                -d parse_mode="Markdown" > /dev/null
+            # Check if Release exists  
+            if gh release view "$TAG" >/dev/null 2>&1; then  
+              echo "⚠️ Release $TAG already exists. Skipping..."  
+              continue  
+            fi  
 
-               # Upload (Force overwrite)
-               gh release upload "$TAG" "$f" --clobber
-               
-               # --- DM: UPLOAD DONE ---
-               curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-                -d chat_id="$TG_DM" \
-                -d text="✅ *Upload Done*: $fname" \
-                -d parse_mode="Markdown" > /dev/null
-            done
+            # --- DM: DOWNLOAD STARTED ---  
+            tg_send "⬇️ *Downloading Started IND * ($count/$total)
+            Version: \`$VERSION\`"
 
-            # 6. Cleanup
-            echo "🧹 Cleaning up..."
-            rm -rf ota.zip split_output
+            # 2. Download  
+            echo "⬇️ Downloading..."  
+            aria2c "$URL" -x16 -s16 -k1M -o ota.zip -q  
+
+            # --- DM: ZIPPING ---  
+            tg_send "✂️ *Zipping/Splitting...*"
+
+            # 3. Split  
+            echo "✂️ Splitting..."  
+            mkdir -p split_output  
+            7z a -t7z -mx=0 -v1900m "split_output/${BASE_NAME}.7z" "ota.zip"  
+
+            # 4. Create Release  
+            echo "📦 Creating GitHub Release..."  
+              
+            # --- NEW RELEASE NOTES FORMAT ---  
+            NOTES="**Region:** INDIA ( CPH 2661IN ) 🇮🇳"$'\n'"**Version:** ${VERSION} 📱"$'\n'"**Type:** Official OTA 📦"$'\n\n'"**BOOT & INIT_BOOT of this ${VERSION} can be found here :** https://t.me/boot_imgs_nord4/2"  
+              
+            gh release create "$TAG" -t "OnePlus OTA - ${VERSION}" -n "$NOTES"  
+
+            # 5. Upload Loop (With Start/Done DMs)  
+            echo "📤 Uploading assets..."  
+            part_num=0  
+              
+            # Enable nullglob in case of weird file matches  
+            shopt -s nullglob  
+              
+            for f in split_output/*; do  
+               part_num=$((part_num+1))  
+               fname=$(basename "$f")  
+                 
+               # --- DM: UPLOAD START ---  
+               tg_send "🚀 *Upload Started*: $fname"
+
+               # Upload (Force overwrite)  
+               gh release upload "$TAG" "$f" --clobber  
+                 
+               # --- DM: UPLOAD DONE ---  
+               tg_send "✅ *Upload Done*: $fname"
+            done  
+
+            # 6. Cleanup  
+            echo "🧹 Cleaning up..."  
+            rm -rf ota.zip split_output  
+              
+            echo "✅ Done with $TAG"  
+          done  
             
-            echo "✅ Done with $TAG"
-          done
-          
-          echo "🎉 All tasks finished!"
+          echo "🎉 All tasks finished!"  
 
-      # -------------------------------------------------
-      # 5. FAILURE NOTIFICATION
-      # -------------------------------------------------
-      - name: ❌ DM — Pipeline Failed
-        if: ${{ failure() }}
-        env:
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
-          TG_DM: ${{ secrets.TG_DM }}
-        run: |
+      # -------------------------------------------------  
+      # 5. FAILURE NOTIFICATION  
+      # -------------------------------------------------  
+      - name: ❌ DM — Pipeline Failed  
+        if: ${{ failure() }}  
+        env:  
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}  
+          TG_DM: ${{ secrets.TG_DM }}  
+        run: |  
+          # Inline safe URL encoding for failure fallback
+          encoded_fail=$(jq -rn --arg str "❌ *Pipeline FAILED!* Check GitHub Actions logs for details." '$str | @uri')
           curl -s -X POST "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
-          -d chat_id="$TG_DM" \
-          -d text="❌ *Pipeline FAILED!* Check GitHub Actions logs for details." \
-          -d parse_mode="Markdown"
+            -d "chat_id=$TG_DM" \
+            -d "text=$encoded_fail" \
+            -d "parse_mode=Markdown" > /dev/null
