@@ -48,8 +48,7 @@ jobs:
           # Format: "VERSION|URL"
           # -------------------------------------------------------
           declare -a OTAS=(
-            "16.0.5.702|https://gauss-compota-c-fr.allawnofs.com/remove-2e36001eb72c9a495d424602e27133d5/g-10eab6008d5642cf42abd2aa41f847cb/component-ota/26/05/09/04eb4313617947239e85d174999ad701.zip?sign=04076ea919eba140ae520b5c0adb0ea8&t=6a11e25b&x-oss-signature=1j2Kl9q%2BBSPAUTGiXTBapwJWyvp9h4NssZHoK2DA4L8%3D&x-oss-signature-version=OSS2&x-oss-expires=1779558755&x-oss-access-key-id=LTAI5t7LQqPWs3796pRv6Avx"
-          )
+            "16.0.5.1001|https://gauss-compota-c-fr.allawnofs.com/remove-bdf29fa0317707c8a396e4fc43d97bc2/g-10eab6008d5642cf42abd2aa41f847cb/component-ota/26/07/02/b8011468a8bb43c1b897eed3cf0265c6.zip?sign=a1cb1745c7eedd12aa624d967e14ddf0&t=6a4fb7ce&x-oss-signature=EJ1ksZZv%2BLnvz%2FFv1t0niyUU6T4z%2BZ%2FL8f%2FR5iuMbgU%3D&x-oss-signature-version=OSS2&x-oss-expires=1783611094&x-oss-access-key-id=LTAI5t7LQqPWs3796pRv6Avx"          )
 
           # -------------------------------------------------------
           # START LOOP
